@@ -291,9 +291,8 @@ def _cargo_buildscript_impl(ctx: AnalysisContext) -> list[Provider]:
     # Cargo sets this for build scripts, and some crates (e.g. tikv-jemalloc-sys)
     # expect it to be present. Defaulting is handled in the buildscript runner
     # (host CPU count); this config value overrides it when set.
-    num_jobs = read_config("buckal", "num_jobs")
-    if num_jobs != None:
-        env["NUM_JOBS"] = str(num_jobs)
+    if ctx.attrs.num_jobs != None:
+        env["NUM_JOBS"] = ctx.attrs.num_jobs
 
     if rust_toolchain_info.rustc_target_triple:
         env["TARGET"] = rust_toolchain_info.rustc_target_triple
@@ -481,6 +480,9 @@ _cargo_buildscript_rule = rule(
         "features": attrs.list(attrs.string(), default = []),
         "filegroup_for_manifest_dir": attrs.option(attrs.dict(key = attrs.string(), value = attrs.source()), default = None),
         "manifest_dir": attrs.option(attrs.dep(), default = None),
+        # *BUCKAL-ONLY* `[buckal] num_jobs`, read by the `buildscript_run` macro:
+        # buck2 does not allow reading the config during analysis.
+        "num_jobs": attrs.option(attrs.string(), default = None),
         "package_name": attrs.string(),
         "runner": attrs.default_only(attrs.exec_dep(providers = [RunInfo], default = "buckal//tool:buildscript_run")),
         # *IMPORTANT* rustc_cfg must be a `dep` and not an `exec_dep` because
@@ -560,6 +562,7 @@ def buildscript_run(
         version = version,
         filegroup_for_manifest_dir = filegroup_for_manifest_dir,
         manifest_dir = manifest_dir,
+        num_jobs = read_config("buckal", "num_jobs"),
         **kwargs
     )
 
