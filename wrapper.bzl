@@ -191,6 +191,12 @@ def rust_test(name, **kwargs):
     # Set build profile flags
     rustc_flags = _set_profile_flag(**kwargs)
     kwargs.update(rustc_flags=rustc_flags)
+    # The prelude defaults this to True, which lets `buck2 test` report a pass
+    # read from the action cache for a test that did not run. A test may read
+    # state its action digest does not hold (the clock, the network, a path
+    # outside its declared inputs), so a cached pass is not evidence about this
+    # run. A target whose test is hermetic can set True itself.
+    kwargs.setdefault("supports_test_execution_caching", False)
     native.rust_test(name = name, **kwargs)
 
 def buildscript_run(name, **kwargs):
