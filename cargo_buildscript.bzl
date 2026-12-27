@@ -51,6 +51,7 @@ load(
     "DEFAULT_STATIC_LINK_STRATEGY",
     "RustProcMacroPlugin",
     "gather_explicit_sysroot_deps",
+    "resolve_crate_deps",
     "resolve_rust_deps_inner",
 )
 load("@prelude//rust:rust_toolchain.bzl", "PanicRuntime")
@@ -70,28 +71,25 @@ def _make_rustc_shim(ctx: AnalysisContext, cwd: Artifact) -> cmd_args:
             panic_runtime = PanicRuntime("unwind"),  # not actually used
         )
         deps = gather_explicit_sysroot_deps(dep_ctx)
-        deps = resolve_rust_deps_inner(ctx, deps)
-        dep_args, dep_argsfiles, _ = dependency_args(
+        deps = resolve_crate_deps(ctx, resolve_rust_deps_inner(deps))
+        dep_args, _ = dependency_args(
             ctx = ctx,
             internal_tools_info = ctx.attrs._rust_internal_tools_toolchain[RustInternalToolsInfo],
             transitive_dependency_dirs = set(),
             toolchain_info = toolchain_info,
-            deps = deps,
+            crate_deps = deps,
             subdir = "any",
             dep_link_strategy = DEFAULT_STATIC_LINK_STRATEGY,
             dep_metadata_kind = MetadataKind("full"),
-            is_rustdoc_test = False,
-            cwd = cwd,
+            has_content_based_path = False,
+            # The build script only probes the compiler with what it is given here.
+            sources = False,
         )
 
         null_path = "nul" if ctx.attrs._exec_os_type[OsLookup].os == Os("windows") else "/dev/null"
-        dep_args = cmd_args("--sysroot=" + null_path, dep_args, relative_to = cwd)
+        dep_args = cmd_args("--sysroot=" + null_path, "-Zunstable-options", dep_args, relative_to = cwd)
         dep_file, _ = ctx.actions.write("rustc_dep_file", dep_args, allow_args = True, has_content_based_path = False)
-        sysroot_args = cmd_args(
-            cmd_args("@", dep_file, delimiter = "", hidden = dep_args),
-            # add dep_argsfiles as a separate argument because rustc does NOT support nested @argsfiles
-            dep_argsfiles,
-        )
+        sysroot_args = cmd_args("@", dep_file, delimiter = "", hidden = dep_args)
     else:
         sysroot_args = cmd_args()
 
@@ -108,6 +106,10 @@ def _make_rustc_shim(ctx: AnalysisContext, cwd: Artifact) -> cmd_args:
         name = "__rustc_shim",
         cmd = cmd_args(compiler, cmd_args(sysroot_args, relative_to = cwd)),
         language = ctx.attrs._exec_os_type[OsLookup].script,
+        # Build scripts pass the toolchain's `rustc_flags` back to this rustc in
+        # `CARGO_ENCODED_RUSTFLAGS`, and those flags may need unstable functionality.
+        env = {"RUSTC_BOOTSTRAP": "1"} if toolchain_info.nightly_features else {},
+        has_content_based_path = False,
     )
 
     return _native_script_path(ctx, cmd_args(shim, relative_to = cwd))
