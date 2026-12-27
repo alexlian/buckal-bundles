@@ -19,6 +19,7 @@
 #     buildscript_genrule = "buildscript_run"
 #
 
+load("@buckal//:buildscript_error.bzl", "buildscript_error_handler")
 load("@prelude//cxx:cxx_toolchain_types.bzl", "CxxToolchainInfo")
 load(
     "@prelude//cxx:preprocessor.bzl",
@@ -423,6 +424,8 @@ def _cargo_buildscript_impl(ctx: AnalysisContext) -> list[Provider]:
         cmd,
         env = env,
         category = "buildscript",
+        # *BUCKAL-ONLY* Record the failed program in `--build-report`.
+        error_handler = buildscript_error_handler,
     )
 
     # `out_dir` and `cwd` are both listed as `other_outputs` of the
